@@ -262,7 +262,7 @@ cfw_assert( ! CFW_Users::is_deletable( (int) reset( $cfw_admin_ids ) ), 'Adminis
 cfw_assert( CFW_Users::is_deletable( $old_user ), 'A plain customer is deletable.' );
 
 /*
- * User deletion keeps the orders and labels them as belonging to a deleted customer.
+ * User deletion keeps the orders and anonymizes them.
  */
 cfw_assert_same( 1, CFW_Users::delete( array( $dormant_user ) ), 'One user is deleted.' );
 cfw_assert( ! get_userdata( $dormant_user ), 'The deleted user is gone.' );
@@ -272,12 +272,15 @@ $surviving_order = wc_get_order( $old_order->get_id() );
 cfw_assert( $surviving_order instanceof WC_Order, 'Orders of the deleted user are kept.' );
 cfw_assert_same( 0, $surviving_order->get_customer_id(), 'Customer ID is cleared on the order.' );
 cfw_assert_same( 'yes', $surviving_order->get_meta( '_cfw_deleted_customer' ), 'Order is flagged as belonging to a deleted customer.' );
-cfw_assert_same( 'Deleted Customer', CFW_Orders::filter_buyer_name( 'Test Customer', $surviving_order ), 'Orders list shows "Deleted Customer".' );
-cfw_assert_same( 'Deleted Customer', CFW_Orders::customer_label( $surviving_order ), 'Customer column shows "Deleted Customer".' );
+cfw_assert_same( true, CFW_Orders::is_anonymized( $surviving_order ), 'Orders of the deleted user are anonymized.' );
+cfw_assert_same( 'deleted@site.invalid', $surviving_order->get_billing_email(), 'The billing email of the deleted user is replaced.' );
+cfw_assert_same( 'Anonymized', CFW_Orders::filter_buyer_name( 'Test Customer', $surviving_order ), 'Orders list shows "Anonymized".' );
+cfw_assert_same( 'Anonymized', CFW_Orders::customer_label( $surviving_order ), 'Customer column shows "Anonymized".' );
 cfw_assert_same( '', wc_get_order( $recent_order->get_id() )->get_meta( '_cfw_deleted_customer' ), 'Other orders are not flagged.' );
+cfw_assert( ! CFW_Orders::is_anonymized( wc_get_order( $recent_order->get_id() ) ), 'Orders of other customers are not anonymized.' );
 
 /*
- * Users deleted outside the plugin are labelled too.
+ * Users deleted outside the plugin are labelled only.
  */
 $outside_user  = cfw_test_create_user( 'cfw_outside' );
 $outside_order = cfw_test_create_order( $outside_user, 10 );
@@ -285,16 +288,23 @@ $cleanup_orders[] = $outside_order->get_id();
 
 wp_delete_user( $outside_user );
 cfw_assert_same( 'yes', wc_get_order( $outside_order->get_id() )->get_meta( '_cfw_deleted_customer' ), 'Orders are flagged for users deleted outside the plugin.' );
+cfw_assert( ! CFW_Orders::is_anonymized( wc_get_order( $outside_order->get_id() ) ), 'Orders of users deleted outside the plugin are not anonymized.' );
 
 /*
  * Orders: age filter.
  */
+$guest_old_order   = cfw_test_create_order( 0, 300 );
+$guest_older_order = cfw_test_create_order( 0, 320 );
+$cleanup_orders[]  = $guest_old_order->get_id();
+$cleanup_orders[]  = $guest_older_order->get_id();
+
 $old_order_ids = CFW_Orders::get_ids( 250, 1, -1 );
-cfw_assert( in_array( $old_order->get_id(), $old_order_ids, true ), 'Old order is listed.' );
+cfw_assert( in_array( $guest_old_order->get_id(), $old_order_ids, true ), 'Old order is listed.' );
+cfw_assert( ! in_array( $old_order->get_id(), $old_order_ids, true ), 'Anonymized orders are not listed.' );
 cfw_assert( ! in_array( $recent_order->get_id(), $old_order_ids, true ), 'Recent order is not listed.' );
 
 $total_old = CFW_Orders::count_older_than( 250 );
-cfw_assert( $total_old >= 1, 'count_older_than() finds orders.' );
+cfw_assert( $total_old >= 2, 'count_older_than() finds orders.' );
 cfw_assert_same( $total_old, count( $old_order_ids ), 'count_older_than() matches the number of listed IDs.' );
 
 /*
@@ -311,14 +321,43 @@ cfw_assert( count( CFW_Orders::get_ids( 250, 1, 5000 ) ) <= CFW_MAX_PER_PAGE, 'g
  */
 $order_csv     = CFW_Orders::get_export_rows( 250 );
 $order_csv_ids = array_map( 'intval', wp_list_pluck( $order_csv, 0 ) );
-cfw_assert( in_array( $old_order->get_id(), $order_csv_ids, true ), 'Order CSV export contains the old order.' );
+cfw_assert( in_array( $guest_old_order->get_id(), $order_csv_ids, true ), 'Order CSV export contains the old order.' );
+cfw_assert( ! in_array( $old_order->get_id(), $order_csv_ids, true ), 'Order CSV export skips anonymized orders.' );
 cfw_assert_same( 7, count( CFW_Orders::get_export_columns() ), 'Order CSV has 7 columns.' );
 
-foreach ( $order_csv as $row ) {
-	if ( (int) $row[0] === $old_order->get_id() ) {
-		cfw_assert_same( 'Deleted Customer', $row[4], 'Order CSV reports the deleted customer.' );
-	}
-}
+/*
+ * Orders: anonymization keeps the order and drops the personal data.
+ */
+$anon_user        = cfw_test_create_user( 'cfw_anon' );
+$anon_order       = cfw_test_create_order( $anon_user, 400 );
+$cleanup_users[]  = $anon_user;
+$cleanup_orders[] = $anon_order->get_id();
+
+$anon_order->set_billing_first_name( 'Anon' );
+$anon_order->set_billing_last_name( 'Ymous' );
+$anon_order->set_billing_email( 'anon@example.com' );
+$anon_order->set_billing_phone( '5550100' );
+$anon_order->add_order_note( 'Called the customer on 555-0100.' );
+$anon_order->save();
+
+cfw_assert( ! CFW_Orders::is_anonymized( $anon_order ), 'A new order is not anonymized.' );
+cfw_assert_same( 1, CFW_Orders::anonymize( array( $anon_order->get_id() ) ), 'One order is anonymized.' );
+
+$anonymized = wc_get_order( $anon_order->get_id() );
+cfw_assert( $anonymized instanceof WC_Order, 'Anonymized orders are kept.' );
+cfw_assert_same( true, CFW_Orders::is_anonymized( $anonymized ), 'The order is flagged as anonymized.' );
+cfw_assert_same( 0, $anonymized->get_customer_id(), 'Anonymized orders are detached from the customer.' );
+cfw_assert( false === strpos( (string) $anonymized->get_billing_email(), 'anon@example.com' ), 'The billing email is replaced.' );
+cfw_assert( false === strpos( (string) $anonymized->get_billing_last_name(), 'Ymous' ), 'The billing name is replaced.' );
+cfw_assert_same( 12.5, (float) $anonymized->get_total(), 'The order total is kept.' );
+cfw_assert_same( 'Anonymized', CFW_Orders::customer_label( $anonymized ), 'The customer column shows "Anonymized".' );
+cfw_assert_same( 'Anonymized', CFW_Orders::filter_buyer_name( 'Anon Ymous', $anonymized ), 'The orders list shows "Anonymized".' );
+cfw_assert(
+	! in_array( 'Called the customer on 555-0100.', wp_list_pluck( wc_get_order_notes( array( 'order_id' => $anon_order->get_id() ) ), 'content' ), true ),
+	'Order notes are removed.'
+);
+cfw_assert_same( 0, CFW_Orders::anonymize( array( $anon_order->get_id() ) ), 'Already anonymized orders are skipped.' );
+cfw_assert( ! in_array( $anon_order->get_id(), CFW_Orders::get_ids( 250, 1, -1 ), true ), 'Anonymized orders are hidden from the list.' );
 
 /*
  * Orders: deletion removes the order from the active storage.

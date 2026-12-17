@@ -118,6 +118,14 @@ class CFW_Admin {
 			exit;
 		}
 
+		if ( 'anonymize' === self::current_action() ) {
+			check_admin_referer( 'bulk-cfw-orders' );
+			$anonymized = CFW_Orders::anonymize( self::selected_ids( 'cfw_orders' ) );
+
+			wp_safe_redirect( self::orders_url( $days, array( 'cfw_anonymized' => $anonymized ) ) );
+			exit;
+		}
+
 		require_once CFW_PATH . 'includes/class-cfw-orders-list-table.php';
 
 		$table = new CFW_Orders_List_Table();
@@ -291,27 +299,28 @@ class CFW_Admin {
 	}
 
 	/**
-	 * URL that deletes a single row.
+	 * URL that runs an action on a single row.
 	 *
 	 * @param string $page   Page slug.
-	 * @param string $action Nonce action.
+	 * @param string $nonce  Nonce action.
+	 * @param string $action Action name.
 	 * @param string $key    Request key holding the IDs.
 	 * @param int    $id     Object ID.
 	 * @param array  $args   Extra query arguments to keep.
 	 * @return string
 	 */
-	public static function row_delete_url( $page, $action, $key, $id, array $args = array() ) {
+	public static function row_action_url( $page, $nonce, $action, $key, $id, array $args = array() ) {
 		$args = array_merge(
 			$args,
 			self::per_page_args(),
 			array(
 				'page'   => $page,
-				'action' => 'delete',
+				'action' => $action,
 				$key     => $id,
 			)
 		);
 
-		return wp_nonce_url( add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin.php' ) ), $action );
+		return wp_nonce_url( add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin.php' ) ), $nonce );
 	}
 
 	/**
@@ -326,11 +335,21 @@ class CFW_Admin {
 	/**
 	 * Requested bulk or row action.
 	 *
+	 * WP_List_Table posts the top bulk dropdown as `action` and the bottom one as `action2`.
+	 *
 	 * @return string
 	 */
 	private static function current_action() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified by the caller.
-		return isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified by the caller.
+		$action2 = isset( $_REQUEST['action2'] ) ? sanitize_key( wp_unslash( $_REQUEST['action2'] ) ) : '';
+
+		if ( '' === $action || '-1' === $action ) {
+			return '-1' === $action2 ? '' : $action2;
+		}
+
+		return $action;
 	}
 
 	/**

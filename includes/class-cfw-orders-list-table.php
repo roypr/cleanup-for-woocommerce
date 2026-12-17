@@ -51,7 +51,10 @@ class CFW_Orders_List_Table extends WP_List_Table {
 	 * @return array
 	 */
 	protected function get_bulk_actions() {
-		return array( 'delete' => __( 'Delete selected orders', 'cleanup-for-woocommerce' ) );
+		return array(
+			'anonymize' => __( 'Anonymize selected orders', 'cleanup-for-woocommerce' ),
+			'delete'    => __( 'Delete selected orders', 'cleanup-for-woocommerce' ),
+		);
 	}
 
 	/**
@@ -101,21 +104,41 @@ class CFW_Orders_List_Table extends WP_List_Table {
 	 * @return string
 	 */
 	protected function column_order( $item ) {
-		$actions = array(
-			'delete' => sprintf(
-				'<a href="%s" class="submitdelete" data-cfw-confirm="%s">%s</a>',
+		$days    = CFW_Admin::order_days();
+		$actions = array();
+
+		if ( ! CFW_Orders::is_anonymized( $item ) ) {
+			$actions['anonymize'] = sprintf(
+				'<a href="%s" data-cfw-confirm="%s">%s</a>',
 				esc_url(
-					CFW_Admin::row_delete_url(
+					CFW_Admin::row_action_url(
 						'cfw-orders',
 						'bulk-cfw-orders',
+						'anonymize',
 						'cfw_orders[]',
 						$item->get_id(),
-						array( 'cfw_days' => CFW_Admin::order_days() )
+						array( 'cfw_days' => $days )
 					)
 				),
-				esc_attr__( 'Delete this order permanently? This cannot be undone.', 'cleanup-for-woocommerce' ),
-				esc_html__( 'Delete', 'cleanup-for-woocommerce' )
+				esc_attr__( 'Anonymize this order? Personal data is replaced and the order notes are removed. The order itself is kept.', 'cleanup-for-woocommerce' ),
+				esc_html__( 'Anonymize', 'cleanup-for-woocommerce' )
+			);
+		}
+
+		$actions['delete'] = sprintf(
+			'<a href="%s" class="submitdelete" data-cfw-confirm="%s">%s</a>',
+			esc_url(
+				CFW_Admin::row_action_url(
+					'cfw-orders',
+					'bulk-cfw-orders',
+					'delete',
+					'cfw_orders[]',
+					$item->get_id(),
+					array( 'cfw_days' => $days )
+				)
 			),
+			esc_attr__( 'Delete this order permanently? This cannot be undone.', 'cleanup-for-woocommerce' ),
+			esc_html__( 'Delete', 'cleanup-for-woocommerce' )
 		);
 
 		return sprintf(

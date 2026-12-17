@@ -42,7 +42,7 @@ $cfw_export_url = CFW_Admin::export_url(
 	<?php endif; ?>
 
 	<p class="description">
-		<?php esc_html_e( 'Filter inactive customers, review the list and delete them manually. Their orders are kept and labelled "Deleted Customer".', 'cleanup-for-woocommerce' ); ?>
+		<?php esc_html_e( 'Filter inactive customers, review the list and delete them manually. Their orders are kept and anonymized.', 'cleanup-for-woocommerce' ); ?>
 	</p>
 
 	<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">

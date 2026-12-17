@@ -73,7 +73,8 @@ class CFW_Users {
 	 * Permanently delete users.
 	 *
 	 * WooCommerce clears the customer id on their orders on `deleted_user`,
-	 * so the orders stay in place as guest orders.
+	 * so the orders stay in place as guest orders. The orders of the deleted
+	 * users are anonymized in the same run.
 	 *
 	 * @param int[] $user_ids User IDs.
 	 * @return int Number of users deleted.
@@ -90,7 +91,11 @@ class CFW_Users {
 				continue;
 			}
 
+			// Read the orders before the deletion, which detaches them from the user.
+			$order_ids = CFW_Orders::customer_order_ids( $user_id );
+
 			if ( wp_delete_user( $user_id ) ) {
+				CFW_Orders::anonymize( $order_ids );
 				++$deleted;
 			}
 		}

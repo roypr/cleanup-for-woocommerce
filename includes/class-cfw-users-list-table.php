@@ -114,9 +114,10 @@ class CFW_Users_List_Table extends WP_List_Table {
 			$actions['delete'] = sprintf(
 				'<a href="%s" class="submitdelete" data-cfw-confirm="%s">%s</a>',
 				esc_url(
-					CFW_Admin::row_delete_url(
+					CFW_Admin::row_action_url(
 						'cfw-users',
 						'bulk-cfw-users',
+						'delete',
 						'cfw_users[]',
 						$item->ID,
 						array(
@@ -126,7 +127,7 @@ class CFW_Users_List_Table extends WP_List_Table {
 						)
 					)
 				),
-				esc_attr__( 'Delete this user permanently? Their orders will be kept as "Deleted Customer".', 'cleanup-for-woocommerce' ),
+				esc_attr__( 'Delete this user permanently? Their orders will be kept and anonymized.', 'cleanup-for-woocommerce' ),
 				esc_html__( 'Delete', 'cleanup-for-woocommerce' )
 			);
 		}

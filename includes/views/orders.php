@@ -34,8 +34,27 @@ $cfw_export_url = CFW_Admin::export_url( 'cfw_export_orders', array( 'cfw_days' 
 		</div>
 	<?php endif; ?>
 
+	<?php
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['cfw_anonymized'] ) ) :
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$cfw_anonymized = absint( wp_unslash( $_GET['cfw_anonymized'] ) );
+		?>
+		<div class="notice notice-success is-dismissible">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: number of anonymized orders. */
+					esc_html( _n( '%s order anonymized.', '%s orders anonymized.', $cfw_anonymized, 'cleanup-for-woocommerce' ) ),
+					esc_html( number_format_i18n( $cfw_anonymized ) )
+				);
+				?>
+			</p>
+		</div>
+	<?php endif; ?>
+
 	<p class="description">
-		<?php esc_html_e( 'List orders older than the selected number of days and delete them manually. Deleted orders are removed permanently.', 'cleanup-for-woocommerce' ); ?>
+		<?php esc_html_e( 'List orders older than the selected number of days and delete or anonymize them manually. Deleted orders are removed permanently, anonymized orders keep their totals without the personal data and are no longer listed here.', 'cleanup-for-woocommerce' ); ?>
 	</p>
 
 	<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">

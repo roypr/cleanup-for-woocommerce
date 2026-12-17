@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,13 +22,15 @@ Store Cleanup for WooCommerce helps you get rid of data you no longer need.
 * Review the results in a paged table with the order count, last login and last order date.
 * Show 20, 50 or 100 rows per page.
 * Delete selected users manually, one row action or bulk.
-* Orders of a deleted customer are kept and labelled "Deleted Customer".
+* Orders of a deleted customer are kept and anonymized automatically.
 
 **Cleanup Orders**
 
 * List orders older than a chosen number of days.
 * Review them in a paged table and delete them manually.
 * Show 20, 50 or 100 rows per page.
+* Anonymize selected orders: the personal data is replaced, the customer link and the order notes are removed, the order and its totals are kept.
+* Anonymized orders are hidden from the list and the CSV export.
 * Deleted orders are removed permanently, together with their WooCommerce lookup and analytics data.
 
 **CSV export**
@@ -61,15 +63,27 @@ The current user, administrators and super admins can never be deleted from the 
 
 = What happens to the orders of a deleted customer? =
 
-They are kept. WooCommerce clears the customer id, the plugin flags the order, and the
-orders list shows "Deleted Customer" for it.
+They are kept and anonymized: the personal data is replaced, the customer link and the
+order notes are removed. Users deleted outside the plugin only get the "Deleted Customer"
+label and can still be anonymized manually from the Cleanup Orders screen.
 
 = Can a deleted order be restored? =
 
 No. Orders are force deleted, together with their analytics data. Export a CSV of the
 list first if you need a record.
 
+= What does anonymizing an order do? =
+
+It replaces the billing and shipping personal data, the IP address and the user agent,
+detaches the customer and removes the order notes. The order itself, its items and its
+totals are kept.
+
 == Changelog ==
+
+= 1.0.2 =
+* Added manual order anonymization
+* Orders of users deleted from the plugin are anonymized automatically
+* Anonymized orders are hidden from the orders list
 
 = 1.0.1 =
 * Added selectable rows per page

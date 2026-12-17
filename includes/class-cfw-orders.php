@@ -65,24 +65,16 @@ class CFW_Orders {
 		$cutoff = self::cutoff( $days );
 
 		if ( self::hpos_enabled() ) {
-			return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$wpdb->prepare(
-					'SELECT COUNT(*) FROM %i WHERE type = %s AND date_created_gmt < %s',
-					self::orders_table(),
-					'shop_order',
-					$cutoff
-				)
-			);
+			$sql = 'SELECT COUNT(*) FROM %i AS cfw_order WHERE cfw_order.type = %s AND cfw_order.date_created_gmt < %s' . self::hide_anonymized_sql( 'cfw_order.id' );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Only table names are interpolated, values are bound.
+			return (int) $wpdb->get_var( $wpdb->prepare( $sql, self::orders_table(), 'shop_order', $cutoff ) );
 		}
 
-		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status <> %s AND post_date_gmt < %s",
-				'shop_order',
-				'auto-draft',
-				$cutoff
-			)
-		);
+		$sql = "SELECT COUNT(*) FROM {$wpdb->posts} AS cfw_order WHERE cfw_order.post_type = %s AND cfw_order.post_status <> %s AND cfw_order.post_date_gmt < %s" . self::hide_anonymized_sql( 'cfw_order.ID' );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Only table names are interpolated, values are bound.
+		return (int) $wpdb->get_var( $wpdb->prepare( $sql, 'shop_order', 'auto-draft', $cutoff ) );
 	}
 
 	/**
@@ -111,10 +103,10 @@ class CFW_Orders {
 		}
 
 		if ( self::hpos_enabled() ) {
-			$sql    = 'SELECT id FROM %i WHERE type = %s AND date_created_gmt < %s ORDER BY date_created_gmt ASC, id ASC' . $limit;
+			$sql    = 'SELECT cfw_order.id FROM %i AS cfw_order WHERE cfw_order.type = %s AND cfw_order.date_created_gmt < %s' . self::hide_anonymized_sql( 'cfw_order.id' ) . ' ORDER BY cfw_order.date_created_gmt ASC, cfw_order.id ASC' . $limit;
 			$params = array_merge( array( self::orders_table(), 'shop_order', $cutoff ), $limit_param );
 		} else {
-			$sql    = "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status <> %s AND post_date_gmt < %s ORDER BY post_date_gmt ASC, ID ASC" . $limit;
+			$sql    = "SELECT cfw_order.ID FROM {$wpdb->posts} AS cfw_order WHERE cfw_order.post_type = %s AND cfw_order.post_status <> %s AND cfw_order.post_date_gmt < %s" . self::hide_anonymized_sql( 'cfw_order.ID' ) . ' ORDER BY cfw_order.post_date_gmt ASC, cfw_order.ID ASC' . $limit;
 			$params = array_merge( array( 'shop_order', 'auto-draft', $cutoff ), $limit_param );
 		}
 
@@ -147,6 +139,56 @@ class CFW_Orders {
 		}
 
 		return $deleted;
+	}
+
+	/**
+	 * Whether an order has been anonymized.
+	 *
+	 * WooCommerce uses the same flag when its privacy tools anonymize an order.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return bool
+	 */
+	public static function is_anonymized( $order ) {
+		return 'yes' === $order->get_meta( '_anonymized' );
+	}
+
+	/**
+	 * Anonymize orders, keeping the order and its totals.
+	 *
+	 * Uses the WooCommerce privacy routine, so the same personal data as the
+	 * built-in privacy tools is replaced and the order notes are dropped.
+	 *
+	 * @param int[] $order_ids Order IDs.
+	 * @return int Number of orders anonymized.
+	 */
+	public static function anonymize( array $order_ids ) {
+		if ( ! function_exists( 'wc_get_order' ) || ! method_exists( 'WC_Privacy_Erasers', 'remove_order_personal_data' ) ) {
+			return 0;
+		}
+
+		if ( ! function_exists( 'wp_privacy_anonymize_data' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/privacy-tools.php';
+		}
+
+		$anonymized = 0;
+
+		foreach ( array_map( 'absint', $order_ids ) as $order_id ) {
+			if ( ! $order_id || ! current_user_can( 'edit_shop_orders' ) ) {
+				continue;
+			}
+
+			$order = wc_get_order( $order_id );
+
+			if ( ! $order || self::is_anonymized( $order ) ) {
+				continue;
+			}
+
+			WC_Privacy_Erasers::remove_order_personal_data( $order );
+			++$anonymized;
+		}
+
+		return $anonymized;
 	}
 
 	/**
@@ -205,6 +247,10 @@ class CFW_Orders {
 	 * @return string
 	 */
 	public static function customer_label( $order ) {
+		if ( self::is_anonymized( $order ) ) {
+			return __( 'Anonymized', 'cleanup-for-woocommerce' );
+		}
+
 		if ( 'yes' === $order->get_meta( '_cfw_deleted_customer' ) ) {
 			return __( 'Deleted Customer', 'cleanup-for-woocommerce' );
 		}
@@ -215,28 +261,39 @@ class CFW_Orders {
 	}
 
 	/**
+	 * Order IDs belonging to a customer.
+	 *
+	 * @param int $user_id Customer ID.
+	 * @return int[]
+	 */
+	public static function customer_order_ids( $user_id ) {
+		$user_id = absint( $user_id );
+
+		if ( ! $user_id || ! function_exists( 'wc_get_orders' ) ) {
+			return array();
+		}
+
+		return array_map(
+			'absint',
+			wc_get_orders(
+				array(
+					'type'     => 'shop_order',
+					'customer' => $user_id,
+					'status'   => array_keys( wc_get_order_statuses() ),
+					'limit'    => -1,
+					'return'   => 'ids',
+				)
+			)
+		);
+	}
+
+	/**
 	 * Flag a deleted customer on their orders.
 	 *
 	 * @param int $user_id Deleted user ID.
 	 */
 	public static function flag_deleted_customer( $user_id ) {
-		$user_id = absint( $user_id );
-
-		if ( ! $user_id || ! function_exists( 'wc_get_orders' ) ) {
-			return;
-		}
-
-		$order_ids = wc_get_orders(
-			array(
-				'type'     => 'shop_order',
-				'customer' => $user_id,
-				'status'   => array_keys( wc_get_order_statuses() ),
-				'limit'    => -1,
-				'return'   => 'ids',
-			)
-		);
-
-		foreach ( $order_ids as $order_id ) {
+		foreach ( self::customer_order_ids( $user_id ) as $order_id ) {
 			$order = wc_get_order( $order_id );
 
 			if ( ! $order ) {
@@ -258,7 +315,15 @@ class CFW_Orders {
 	 * @return string
 	 */
 	public static function filter_buyer_name( $buyer, $order ) {
-		if ( $order instanceof WC_Order && 'yes' === $order->get_meta( '_cfw_deleted_customer' ) ) {
+		if ( ! $order instanceof WC_Order ) {
+			return $buyer;
+		}
+
+		if ( self::is_anonymized( $order ) ) {
+			return __( 'Anonymized', 'cleanup-for-woocommerce' );
+		}
+
+		if ( 'yes' === $order->get_meta( '_cfw_deleted_customer' ) ) {
 			return __( 'Deleted Customer', 'cleanup-for-woocommerce' );
 		}
 
@@ -273,5 +338,23 @@ class CFW_Orders {
 	 */
 	private static function cutoff( $days ) {
 		return gmdate( 'Y-m-d H:i:s', time() - ( max( 1, (int) $days ) * DAY_IN_SECONDS ) );
+	}
+
+	/**
+	 * SQL condition that skips anonymized orders in a lookup.
+	 *
+	 * @param string $order_id_column Qualified order ID column of the outer query.
+	 * @return string Condition to append to a WHERE clause.
+	 */
+	private static function hide_anonymized_sql( $order_id_column ) {
+		global $wpdb;
+
+		$hpos       = self::hpos_enabled();
+		$meta_table = $hpos ? $wpdb->prefix . 'wc_orders_meta' : $wpdb->postmeta;
+		$meta_key   = $hpos ? 'order_id' : 'post_id';
+
+		return " AND NOT EXISTS ( SELECT 1 FROM {$meta_table} AS cfw_meta"
+			. " WHERE cfw_meta.{$meta_key} = {$order_id_column}"
+			. " AND cfw_meta.meta_key = '_anonymized' AND cfw_meta.meta_value = 'yes' )";
 	}
 }
