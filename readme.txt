@@ -1,0 +1,78 @@
+=== Store Cleanup for WooCommerce ===
+Contributors: storecleanup
+Tags: woocommerce, cleanup, users, orders, hpos
+Requires at least: 6.2
+Tested up to: 7.2
+Requires PHP: 7.4
+WC requires at least: 7.1
+WC tested up to: 11.1
+Stable tag: 1.0.1
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Review old customers and orders and delete them manually, without breaking the store.
+
+== Description ==
+
+Store Cleanup for WooCommerce helps you get rid of data you no longer need.
+
+**Cleanup Users**
+
+* Filter customers by the number of orders they placed, the days since their last login and the days since their last order.
+* Review the results in a paged table with the order count, last login and last order date.
+* Show 20, 50 or 100 rows per page.
+* Delete selected users manually, one row action or bulk.
+* Orders of a deleted customer are kept and labelled "Deleted Customer".
+
+**Cleanup Orders**
+
+* List orders older than a chosen number of days.
+* Review them in a paged table and delete them manually.
+* Show 20, 50 or 100 rows per page.
+* Deleted orders are removed permanently, together with their WooCommerce lookup and analytics data.
+
+**CSV export**
+
+Both sections export the current filtered result as CSV.
+
+**Compatibility**
+
+Works with the legacy posts order storage, with High-Performance Order Storage (HPOS)
+and in compatibility (sync) mode. All lookups and deletions go through the
+WooCommerce CRUD API, so custom order tables, lookup tables, analytics data and
+privacy data stay in sync.
+
+== Installation ==
+
+1. Upload the plugin to `/wp-content/plugins/`.
+2. Activate the plugin through the *Plugins* screen.
+3. Open **Store Cleanup** in the WordPress admin menu.
+
+== Frequently Asked Questions ==
+
+= Does the plugin delete anything automatically? =
+
+No. It only lists data. Users and orders are deleted when you select them and confirm
+the deletion.
+
+= Are administrator accounts safe? =
+
+The current user, administrators and super admins can never be deleted from the plugin.
+
+= What happens to the orders of a deleted customer? =
+
+They are kept. WooCommerce clears the customer id, the plugin flags the order, and the
+orders list shows "Deleted Customer" for it.
+
+= Can a deleted order be restored? =
+
+No. Orders are force deleted, together with their analytics data. Export a CSV of the
+list first if you need a record.
+
+== Changelog ==
+
+= 1.0.1 =
+* Added selectable rows per page
+
+= 1.0.0 =
+* First release.
