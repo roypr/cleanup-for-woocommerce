@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 define( 'CFW_VERSION', '1.0.2' );
 define( 'CFW_FILE', __FILE__ );
 define( 'CFW_PATH', plugin_dir_path( __FILE__ ) );
-define( 'CFW_MAX_PER_PAGE', 100 );
+define( 'CFW_MAX_PER_PAGE', 500 );
 
 require_once CFW_PATH . 'includes/class-cfw-orders.php';
 require_once CFW_PATH . 'includes/class-cfw-users.php';

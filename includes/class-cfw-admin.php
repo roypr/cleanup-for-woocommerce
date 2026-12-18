@@ -217,7 +217,7 @@ class CFW_Admin {
 	 * @return int[]
 	 */
 	public static function per_page_options() {
-		$options = array( self::DEFAULT_PER_PAGE, 50, CFW_MAX_PER_PAGE );
+		$options = array( self::DEFAULT_PER_PAGE, 50, 100, 200, CFW_MAX_PER_PAGE );
 		$current = self::per_page();
 
 		if ( ! in_array( $current, $options, true ) ) {

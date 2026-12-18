@@ -20,7 +20,7 @@ Store Cleanup for WooCommerce helps you get rid of data you no longer need.
 
 * Filter customers by the number of orders they placed, the days since their last login and the days since their last order.
 * Review the results in a paged table with the order count, last login and last order date.
-* Show 20, 50 or 100 rows per page.
+* Show 20, 50, 100, 200, 500 rows per page.
 * Delete selected users manually, one row action or bulk.
 * Orders of a deleted customer are kept and anonymized automatically.
 
@@ -28,7 +28,7 @@ Store Cleanup for WooCommerce helps you get rid of data you no longer need.
 
 * List orders older than a chosen number of days.
 * Review them in a paged table and delete them manually.
-* Show 20, 50 or 100 rows per page.
+* Show 20, 50, 100, 200, 500 rows per page.
 * Anonymize selected orders: the personal data is replaced, the customer link and the order notes are removed, the order and its totals are kept.
 * Anonymized orders are hidden from the list and the CSV export.
 * Deleted orders are removed permanently, together with their WooCommerce lookup and analytics data.
