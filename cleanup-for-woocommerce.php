@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Store Cleanup for WooCommerce
  * Description:       Review old customers and orders and delete them manually, safely.
- * Version:           1.0.2
+ * Version:           1.0.3
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce

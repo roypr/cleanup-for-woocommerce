@@ -39,6 +39,7 @@ class CFW_Users_List_Table extends WP_List_Table {
 			'cb'         => '<input type="checkbox" />',
 			'username'   => __( 'Username', 'cleanup-for-woocommerce' ),
 			'email'      => __( 'Email', 'cleanup-for-woocommerce' ),
+			'roles'      => __( 'Roles', 'cleanup-for-woocommerce' ),
 			'registered' => __( 'Registered', 'cleanup-for-woocommerce' ),
 			'orders'     => __( 'Orders placed', 'cleanup-for-woocommerce' ),
 			'last_login' => __( 'Last login', 'cleanup-for-woocommerce' ),
@@ -143,6 +144,31 @@ class CFW_Users_List_Table extends WP_List_Table {
 	 */
 	protected function column_email( $item ) {
 		return esc_html( $item->user_email );
+	}
+
+	/**
+	 * Roles column.
+	 *
+	 * @param object $item Row.
+	 * @return string
+	 */
+	protected function column_roles( $item ) {
+		$user = get_userdata( $item->ID );
+
+		if ( ! $user || empty( $user->roles ) ) {
+			return esc_html__( 'None', 'cleanup-for-woocommerce' );
+		}
+
+		$wp_roles = wp_roles();
+		$roles    = array();
+
+		foreach ( $user->roles as $role ) {
+			$roles[] = isset( $wp_roles->role_names[ $role ] )
+				? translate_user_role( $wp_roles->role_names[ $role ] )
+				: $role;
+		}
+
+		return esc_html( implode( ', ', $roles ) );
 	}
 
 	/**

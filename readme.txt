@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -79,6 +79,9 @@ detaches the customer and removes the order notes. The order itself, its items a
 totals are kept.
 
 == Changelog ==
+
+= 1.0.3 =
+* Display user roles
 
 = 1.0.2 =
 * Added manual order anonymization
