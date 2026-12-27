@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.0.3
+Stable tag: 1.1.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,9 +19,11 @@ Store Cleanup for WooCommerce helps you get rid of data you no longer need.
 **Cleanup Users**
 
 * Filter customers by the number of orders they placed, the days since their last login and the days since their last order.
+* Exclude whole roles from the cleanup, for example shop managers or subscribers.
 * Review the results in a paged table with the order count, last login and last order date.
 * Show 20, 50, 100, 200, 500 rows per page.
 * Delete selected users manually, one row action or bulk.
+* Posts, pages and media of a deleted user are reassigned to an administrator, never deleted.
 * Orders of a deleted customer are kept and anonymized automatically.
 
 **Cleanup Orders**
@@ -60,6 +62,14 @@ the deletion.
 = Are administrator accounts safe? =
 
 The current user, administrators and super admins can never be deleted from the plugin.
+Roles you check under *Exclude roles* are left out of the list, the CSV export and the
+deletion, so editors or shop managers can be protected with one click.
+
+= What happens to the posts, pages and media of a deleted user? =
+
+They are kept and reassigned to the user selected under *Reassign content to*, which
+offers the administrators of the site and defaults to the current user. A deletion is
+skipped when no such user exists, so content is never dropped.
 
 = What happens to the orders of a deleted customer? =
 
@@ -79,6 +89,10 @@ detaches the customer and removes the order notes. The order itself, its items a
 totals are kept.
 
 == Changelog ==
+
+= 1.1.0 =
+* Added a role filter: users with an excluded role are left out of the cleanup
+* Content of a deleted user is reassigned to an administrator instead of being deleted
 
 = 1.0.3 =
 * Display user roles

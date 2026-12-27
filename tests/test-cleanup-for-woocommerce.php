@@ -72,18 +72,19 @@ function cfw_test_ids( $rows ) {
 }
 
 /**
- * Create a test customer.
+ * Create a test user.
  *
  * @param string $login Username prefix.
+ * @param string $role  Role slug.
  * @return int User ID.
  */
-function cfw_test_create_user( $login ) {
+function cfw_test_create_user( $login, $role = 'customer' ) {
 	$user_id = wp_insert_user(
 		array(
 			'user_login' => $login . '_' . wp_rand( 1000, 99999 ),
 			'user_pass'  => wp_generate_password(),
 			'user_email' => $login . '_' . wp_rand( 1000, 99999 ) . '@example.com',
-			'role'       => 'customer',
+			'role'       => $role,
 		)
 	);
 
@@ -256,10 +257,85 @@ cfw_assert( in_array( $old_user, $csv_ids, true ), 'User CSV export contains the
 cfw_assert_same( 7, count( CFW_Users::get_export_columns() ), 'User CSV has 7 columns.' );
 
 /*
+ * Users: role exclusion filter.
+ */
+$manager_user    = cfw_test_create_user( 'cfw_manager', 'shop_manager' );
+$cleanup_users[] = $manager_user;
+
+$ids = cfw_test_ids( CFW_Users::query( array( 'max_orders' => 100 ) ) );
+cfw_assert( in_array( $manager_user, $ids, true ), 'A shop manager is listed when no role is excluded.' );
+
+$role_args = array(
+	'max_orders'    => 100,
+	'exclude_roles' => array( 'shop_manager' ),
+);
+$ids       = cfw_test_ids( CFW_Users::query( $role_args ) );
+cfw_assert( ! in_array( $manager_user, $ids, true ), 'Users with an excluded role are not listed.' );
+cfw_assert( in_array( $old_user, $ids, true ), 'Users without an excluded role are still listed.' );
+cfw_assert_same( count( $ids ), CFW_Users::count( $role_args ), 'count() matches the role filtered query.' );
+cfw_assert_same( array( 'shop_manager' ), CFW_Users::normalize( array( 'exclude_roles' => array( 'shop_manager', 'not_a_role' ) ) )['exclude_roles'], 'Unknown roles are dropped from the filter.' );
+
+$ids = cfw_test_ids( CFW_Users::query( array( 'max_orders' => 100, 'exclude_roles' => array( 'not_a_role' ) ) ) );
+cfw_assert( in_array( $manager_user, $ids, true ), 'Unknown roles exclude nobody.' );
+
+$csv_ids = array_map( 'intval', wp_list_pluck( CFW_Users::get_export_rows( $role_args ), 0 ) );
+cfw_assert( ! in_array( $manager_user, $csv_ids, true ), 'The CSV export skips users with an excluded role.' );
+
+cfw_assert_same( 0, CFW_Users::delete( array( $manager_user ), $role_args ), 'Users with an excluded role are not deleted.' );
+cfw_assert( get_userdata( $manager_user ), 'The excluded user is kept.' );
+
+/*
  * Users: protected accounts.
  */
 cfw_assert( ! CFW_Users::is_deletable( (int) reset( $cfw_admin_ids ) ), 'Administrators are never deletable.' );
 cfw_assert( CFW_Users::is_deletable( $old_user ), 'A plain customer is deletable.' );
+
+/*
+ * Users: content reassignment target.
+ */
+cfw_assert_same( (int) reset( $cfw_admin_ids ), CFW_Users::reassign_user( 0 ), 'The current administrator is the default reassign target.' );
+cfw_assert_same( (int) reset( $cfw_admin_ids ), CFW_Users::reassign_user( $old_user ), 'A deletable user is not accepted as a reassign target.' );
+cfw_assert( array_key_exists( (int) reset( $cfw_admin_ids ), CFW_Users::reassign_options() ), 'Administrators are offered as reassign targets.' );
+
+/*
+ * Users: content of a deleted user is reassigned to an administrator.
+ */
+$author_user      = cfw_test_create_user( 'cfw_author' );
+$cleanup_users[]  = $author_user;
+$author_post      = wp_insert_post(
+	array(
+		'post_title'  => 'CFW test post',
+		'post_type'   => 'post',
+		'post_status' => 'publish',
+		'post_author' => $author_user,
+	)
+);
+$author_page      = wp_insert_post(
+	array(
+		'post_title'  => 'CFW test page',
+		'post_type'   => 'page',
+		'post_status' => 'publish',
+		'post_author' => $author_user,
+	)
+);
+$author_media     = wp_insert_attachment(
+	array(
+		'post_title'  => 'CFW test media',
+		'post_status' => 'inherit',
+		'post_author' => $author_user,
+	)
+);
+$cleanup_posts    = array( $author_post, $author_page, $author_media );
+$reassign_target  = (int) reset( $cfw_admin_ids );
+
+cfw_assert_same( 1, CFW_Users::delete( array( $author_user ) ), 'The author user is deleted.' );
+cfw_assert( ! get_userdata( $author_user ), 'The author user is gone.' );
+cfw_assert_same( 'CFW test post', get_post_field( 'post_title', $author_post ), 'The post of the deleted user is kept.' );
+cfw_assert_same( $reassign_target, (int) get_post_field( 'post_author', $author_post ), 'The post of the deleted user is reassigned.' );
+cfw_assert_same( $reassign_target, (int) get_post_field( 'post_author', $author_page ), 'The page of the deleted user is reassigned.' );
+cfw_assert_same( $reassign_target, (int) get_post_field( 'post_author', $author_media ), 'The media of the deleted user is reassigned.' );
+
+$cleanup_users = array_diff( $cleanup_users, array( $author_user ) );
 
 /*
  * User deletion keeps the orders and anonymizes them.
@@ -373,6 +449,10 @@ $cleanup_orders = array_diff( $cleanup_orders, array( $old_order->get_id(), $rec
  */
 foreach ( $cleanup_orders as $order_id ) {
 	cfw_test_drop_order( $order_id );
+}
+
+foreach ( $cleanup_posts as $post_id ) {
+	wp_delete_post( $post_id, true );
 }
 
 foreach ( $cleanup_users as $user_id ) {

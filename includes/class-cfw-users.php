@@ -23,7 +23,78 @@ class CFW_Users {
 			'max_orders'      => isset( $args['max_orders'] ) ? absint( $args['max_orders'] ) : 0,
 			'last_login_days' => isset( $args['last_login_days'] ) ? absint( $args['last_login_days'] ) : 0,
 			'last_order_days' => isset( $args['last_order_days'] ) ? absint( $args['last_order_days'] ) : 0,
+			'exclude_roles'   => self::sanitize_roles( $args['exclude_roles'] ?? array() ),
+			'reassign_user'   => isset( $args['reassign_user'] ) ? absint( $args['reassign_user'] ) : 0,
 		);
+	}
+
+	/**
+	 * Roles offered in the role filter, keyed by role slug.
+	 *
+	 * @return array<string, string> Localized role names.
+	 */
+	public static function role_options() {
+		$roles = array();
+
+		foreach ( wp_roles()->role_names as $role => $name ) {
+			$roles[ $role ] = translate_user_role( $name );
+		}
+
+		return $roles;
+	}
+
+	/**
+	 * Users that can receive the content of a deleted user, keyed by user ID.
+	 *
+	 * The current user is always offered, so a deletion never has to drop content.
+	 *
+	 * @return array<int, string>
+	 */
+	public static function reassign_options() {
+		$options = array();
+
+		$admins = get_users(
+			array(
+				'capability' => 'manage_options',
+				'orderby'    => 'display_name',
+				'number'     => 100,
+			)
+		);
+
+		foreach ( $admins as $admin ) {
+			$options[ (int) $admin->ID ] = $admin->display_name . ' (' . $admin->user_login . ')';
+		}
+
+		$current = wp_get_current_user();
+
+		if ( $current->exists() && ! isset( $options[ $current->ID ] ) ) {
+			$options = array( (int) $current->ID => $current->display_name . ' (' . $current->user_login . ')' ) + $options;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Resolve the user that receives the content of the deleted users.
+	 *
+	 * @param int $user_id Requested user ID.
+	 * @return int A valid target ID, or 0 when none is available.
+	 */
+	public static function reassign_user( $user_id = 0 ) {
+		$options = self::reassign_options();
+		$user_id = absint( $user_id );
+
+		if ( isset( $options[ $user_id ] ) ) {
+			return $user_id;
+		}
+
+		$current = get_current_user_id();
+
+		if ( isset( $options[ $current ] ) ) {
+			return $current;
+		}
+
+		return (int) array_key_first( $options );
 	}
 
 	/**
@@ -74,27 +145,36 @@ class CFW_Users {
 	 *
 	 * WooCommerce clears the customer id on their orders on `deleted_user`,
 	 * so the orders stay in place as guest orders. The orders of the deleted
-	 * users are anonymized in the same run.
+	 * users are anonymized in the same run. The posts, pages and media of the
+	 * deleted users are reassigned to an administrator, never deleted.
 	 *
 	 * @param int[] $user_ids User IDs.
+	 * @param array $args     Filter arguments: excluded roles and reassign target.
 	 * @return int Number of users deleted.
 	 */
-	public static function delete( array $user_ids ) {
+	public static function delete( array $user_ids, array $args = array() ) {
 		if ( ! function_exists( 'wp_delete_user' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+
+		$args     = self::normalize( $args );
+		$reassign = self::reassign_user( $args['reassign_user'] );
+
+		if ( ! $reassign ) {
+			return 0;
 		}
 
 		$deleted = 0;
 
 		foreach ( array_map( 'absint', $user_ids ) as $user_id ) {
-			if ( ! self::is_deletable( $user_id ) ) {
+			if ( ! self::is_deletable( $user_id ) || $reassign === $user_id || self::has_role( $user_id, $args['exclude_roles'] ) ) {
 				continue;
 			}
 
 			// Read the orders before the deletion, which detaches them from the user.
 			$order_ids = CFW_Orders::customer_order_ids( $user_id );
 
-			if ( wp_delete_user( $user_id ) ) {
+			if ( wp_delete_user( $user_id, $reassign ) ) {
 				CFW_Orders::anonymize( $order_ids );
 				++$deleted;
 			}
@@ -216,6 +296,20 @@ class CFW_Users {
 			$params[] = gmdate( 'Y-m-d H:i:s', time() - ( (int) $args['last_order_days'] * DAY_IN_SECONDS ) );
 		}
 
+		if ( $args['exclude_roles'] ) {
+			$matches = array_fill( 0, count( $args['exclude_roles'] ), 'cfw_caps.meta_value LIKE %s' );
+
+			$where[]  = "NOT EXISTS ( SELECT 1 FROM {$wpdb->usermeta} AS cfw_caps
+				WHERE cfw_caps.user_id = u.ID
+				AND cfw_caps.meta_key = %s
+				AND ( " . implode( ' OR ', $matches ) . ' ) )';
+			$params[] = $wpdb->get_blog_prefix() . 'capabilities';
+
+			foreach ( $args['exclude_roles'] as $role ) {
+				$params[] = '%"' . $wpdb->esc_like( $role ) . '"%';
+			}
+		}
+
 		$from = "FROM {$wpdb->users} AS u
 			LEFT JOIN ( " . self::orders_subquery() . ' ) AS cfw_orders ON cfw_orders.customer_id = u.ID'
 			. " LEFT JOIN {$wpdb->usermeta} AS cfw_login ON cfw_login.user_id = u.ID AND cfw_login.meta_key = 'wc_last_active'"
@@ -229,6 +323,39 @@ class CFW_Users {
 			'count'  => 'SELECT COUNT(*) ' . $from,
 			'params' => $params,
 		);
+	}
+
+	/**
+	 * Keep only the requested roles that exist on the site.
+	 *
+	 * @param mixed $roles Requested role slugs.
+	 * @return string[]
+	 */
+	private static function sanitize_roles( $roles ) {
+		if ( ! is_array( $roles ) ) {
+			return array();
+		}
+
+		$roles = array_map( 'sanitize_key', array_filter( $roles, 'is_string' ) );
+
+		return array_values( array_intersect( $roles, array_keys( self::role_options() ) ) );
+	}
+
+	/**
+	 * Whether a user has one of the given roles.
+	 *
+	 * @param int      $user_id User ID.
+	 * @param string[] $roles   Role slugs.
+	 * @return bool
+	 */
+	private static function has_role( $user_id, array $roles ) {
+		if ( ! $roles ) {
+			return false;
+		}
+
+		$user = get_userdata( $user_id );
+
+		return $user && (bool) array_intersect( (array) $user->roles, $roles );
 	}
 
 	/**

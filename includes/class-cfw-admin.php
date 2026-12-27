@@ -88,7 +88,7 @@ class CFW_Admin {
 
 		if ( 'delete' === self::current_action() ) {
 			check_admin_referer( 'bulk-cfw-users' );
-			$deleted = CFW_Users::delete( self::selected_ids( 'cfw_users' ) );
+			$deleted = CFW_Users::delete( self::selected_ids( 'cfw_users' ), $filters );
 
 			wp_safe_redirect( self::users_url( $filters, array( 'cfw_deleted' => $deleted ) ) );
 			exit;
@@ -171,14 +171,41 @@ class CFW_Admin {
 	 */
 	public static function user_filters() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		return CFW_Users::normalize(
+		$filters = CFW_Users::normalize(
 			array(
 				'max_orders'      => isset( $_GET['cfw_max_orders'] ) ? sanitize_text_field( wp_unslash( $_GET['cfw_max_orders'] ) ) : 0,
 				'last_login_days' => isset( $_GET['cfw_last_login_days'] ) ? sanitize_text_field( wp_unslash( $_GET['cfw_last_login_days'] ) ) : 0,
 				'last_order_days' => isset( $_GET['cfw_last_order_days'] ) ? sanitize_text_field( wp_unslash( $_GET['cfw_last_order_days'] ) ) : 0,
+				'exclude_roles'   => isset( $_GET['cfw_exclude_roles'] ) ? (array) wp_unslash( $_GET['cfw_exclude_roles'] ) : array(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in CFW_Users::normalize().
+				'reassign_user'   => isset( $_GET['cfw_reassign_user'] ) ? absint( wp_unslash( $_GET['cfw_reassign_user'] ) ) : 0,
 			)
 		);
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		$filters['reassign_user'] = CFW_Users::reassign_user( $filters['reassign_user'] );
+
+		return $filters;
+	}
+
+	/**
+	 * Query arguments that keep the current user filters.
+	 *
+	 * @param array $filters Filters.
+	 * @return array
+	 */
+	public static function user_filter_args( array $filters ) {
+		$args = array(
+			'cfw_max_orders'      => (int) $filters['max_orders'],
+			'cfw_last_login_days' => (int) $filters['last_login_days'],
+			'cfw_last_order_days' => (int) $filters['last_order_days'],
+			'cfw_reassign_user'   => (int) $filters['reassign_user'],
+		);
+
+		if ( $filters['exclude_roles'] ) {
+			$args['cfw_exclude_roles'] = $filters['exclude_roles'];
+		}
+
+		return $args;
 	}
 
 	/**
@@ -249,18 +276,28 @@ class CFW_Admin {
 	 */
 	public static function users_url( array $filters, array $extra = array(), $paged = 1 ) {
 		$args = array_merge(
-			array(
-				'page'                => 'cfw-users',
-				'cfw_max_orders'      => (int) $filters['max_orders'],
-				'cfw_last_login_days' => (int) $filters['last_login_days'],
-				'cfw_last_order_days' => (int) $filters['last_order_days'],
-			),
+			array( 'page' => 'cfw-users' ) + self::user_filter_args( $filters ),
 			self::per_page_args(),
 			$paged > 1 ? array( 'paged' => (int) $paged ) : array(),
 			$extra
 		);
 
-		return add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin.php' ) );
+		return add_query_arg( self::encode_args( $args ), admin_url( 'admin.php' ) );
+	}
+
+	/**
+	 * URL-encode query arguments, including list values.
+	 *
+	 * @param array $args Query arguments.
+	 * @return array
+	 */
+	private static function encode_args( array $args ) {
+		return array_map(
+			static function ( $value ) {
+				return is_array( $value ) ? array_map( 'rawurlencode', $value ) : rawurlencode( $value );
+			},
+			$args
+		);
 	}
 
 	/**
@@ -282,7 +319,7 @@ class CFW_Admin {
 			$extra
 		);
 
-		return add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin.php' ) );
+		return add_query_arg( self::encode_args( $args ), admin_url( 'admin.php' ) );
 	}
 
 	/**
@@ -295,7 +332,7 @@ class CFW_Admin {
 	public static function export_url( $action, array $args ) {
 		$args['action'] = $action;
 
-		return wp_nonce_url( add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin-post.php' ) ), $action );
+		return wp_nonce_url( add_query_arg( self::encode_args( $args ), admin_url( 'admin-post.php' ) ), $action );
 	}
 
 	/**
@@ -320,7 +357,7 @@ class CFW_Admin {
 			)
 		);
 
-		return wp_nonce_url( add_query_arg( array_map( 'rawurlencode', $args ), admin_url( 'admin.php' ) ), $nonce );
+		return wp_nonce_url( add_query_arg( self::encode_args( $args ), admin_url( 'admin.php' ) ), $nonce );
 	}
 
 	/**

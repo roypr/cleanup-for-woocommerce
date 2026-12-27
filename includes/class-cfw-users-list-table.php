@@ -110,8 +110,6 @@ class CFW_Users_List_Table extends WP_List_Table {
 		}
 
 		if ( CFW_Users::is_deletable( $item->ID ) ) {
-			$filters = CFW_Admin::user_filters();
-
 			$actions['delete'] = sprintf(
 				'<a href="%s" class="submitdelete" data-cfw-confirm="%s">%s</a>',
 				esc_url(
@@ -121,14 +119,10 @@ class CFW_Users_List_Table extends WP_List_Table {
 						'delete',
 						'cfw_users[]',
 						$item->ID,
-						array(
-							'cfw_max_orders'      => (int) $filters['max_orders'],
-							'cfw_last_login_days' => (int) $filters['last_login_days'],
-							'cfw_last_order_days' => (int) $filters['last_order_days'],
-						)
+						CFW_Admin::user_filter_args( CFW_Admin::user_filters() )
 					)
 				),
-				esc_attr__( 'Delete this user permanently? Their orders will be kept and anonymized.', 'cleanup-for-woocommerce' ),
+				esc_attr__( 'Delete this user permanently? Their orders will be kept and anonymized and their posts, pages and media reassigned.', 'cleanup-for-woocommerce' ),
 				esc_html__( 'Delete', 'cleanup-for-woocommerce' )
 			);
 		}
