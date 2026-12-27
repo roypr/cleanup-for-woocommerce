@@ -16,22 +16,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup PHP + Composer
+      - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.1'
-          tools: composer:v2
+          tools: none
 
       - name: Install WP-CLI
         run: |
-          curl -sSLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-          php wp-cli.phar --version
+          curl -fsSLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          chmod +x wp-cli.phar
+          sudo mv wp-cli.phar /usr/local/bin/wp
+          wp --info
 
       - name: Regenerate the translation catalogue
-        run: php wp-cli.phar i18n make-pot . languages/cleanup-for-woocommerce.pot --domain=cleanup-for-woocommerce --exclude=node_modules,vendor,build,.git,.github,docs,mockups,libgen,tests,__pycache__ --headers='{"Project-Id-Version":"Cleanup for WooCommerce 1.1.0","Report-Msgid-Bugs-To":"https://siphon-tech.com/support","Last-Translator":"FULL NAME <EMAIL@ADDRESS>","Language-Team":"LANGUAGE <LL@li.org>"}'
-
-      - name: Install dependencies (no dev)
-        run: composer install --no-dev --optimize-autoloader --prefer-dist
+        run: wp i18n make-pot . languages/cleanup-for-woocommerce.pot --domain=cleanup-for-woocommerce --exclude=node_modules,vendor,build,.git,.github,docs,mockups,libgen,tests,__pycache__ --headers='{"Project-Id-Version":"Cleanup for WooCommerce 1.1.1","Report-Msgid-Bugs-To":"https://siphon-tech.com/support","Last-Translator":"FULL NAME <EMAIL@ADDRESS>","Language-Team":"LANGUAGE <LL@li.org>"}'
 
       # ─── CHANGE THIS SLUG to match your plugin folder name ───────────────
       # It must match the folder WordPress will install the plugin under,

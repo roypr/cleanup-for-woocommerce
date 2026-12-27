@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,9 @@ detaches the customer and removes the order notes. The order itself, its items a
 totals are kept.
 
 == Changelog ==
+
+= 1.1.1 =
+* Github action fix
 
 = 1.1.0 =
 * Added a role filter: users with an excluded role are left out of the cleanup
